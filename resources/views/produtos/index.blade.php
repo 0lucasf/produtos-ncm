@@ -8,7 +8,7 @@
     </div>
 
     <form method="GET" style="display:flex;gap:8px;margin-bottom:16px">
-        <input type="search" name="busca" value="{{ request('busca') }}" placeholder="Buscar por nome ou NCM...">
+        <input type="search" name="busca" value="{{ $busca }}" placeholder="Buscar por nome ou NCM...">
         <button class="btn btn-sec" type="submit">Buscar</button>
     </form>
 

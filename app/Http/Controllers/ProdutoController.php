@@ -11,14 +11,18 @@ class ProdutoController extends Controller
 {
     public function index(Request $request)
     {
+        // Termo malformado (ex.: ?busca[]=x) é ignorado em vez de gerar erro 500.
+        $busca = $request->query('busca');
+        $busca = is_string($busca) ? $busca : null;
+
         $produtos = Produto::with('ncm')
-            ->when($request->busca, fn ($q, $b) => $q->where('nome', 'like', "%{$b}%")
+            ->when($busca, fn ($q, $b) => $q->where('nome', 'like', "%{$b}%")
                 ->orWhere('ncm_codigo', 'like', "%{$b}%"))
             ->orderBy('nome')
             ->paginate(20)
             ->withQueryString();
 
-        return view('produtos.index', compact('produtos'));
+        return view('produtos.index', compact('produtos', 'busca'));
     }
 
     public function create()
@@ -55,7 +59,13 @@ class ProdutoController extends Controller
     /** Sugestão/autocomplete de NCM por código ou descrição. */
     public function buscarNcm(Request $request)
     {
-        $termo = trim((string) $request->query('q', ''));
+        $q = $request->query('q', '');
+
+        if (! is_string($q)) {
+            return response()->json(['erro' => 'Termo de busca inválido.'], 422);
+        }
+
+        $termo = trim($q);
 
         if (mb_strlen($termo) < 2) {
             return response()->json([]);
@@ -75,17 +85,25 @@ class ProdutoController extends Controller
 
     private function validar(Request $request): array
     {
-        // Aceita NCM com ou sem pontuação; guarda só os 8 dígitos.
-        $request->merge([
-            'ncm_codigo' => preg_replace('/\D/', '', (string) $request->input('ncm_codigo')),
+        // Aceita NCM com ou sem pontuação (0101.21.00 ou 01012100); guarda só os 8 dígitos.
+        // Letras ou qualquer outro formato são recusados aqui, antes de normalizar,
+        // e entrada malformada (ex.: array) cai na validação em vez de gerar erro 500.
+        $dados = $request->validate([
+            'nome' => ['required', 'string', 'max:255'],
+            'ncm_codigo' => ['required', 'string', 'regex:/\A(\d{8}|\d{4}\.\d{2}\.\d{2})\z/'],
+        ], [
+            'ncm_codigo.regex' => 'O NCM deve ter 8 dígitos, com ou sem pontuação (ex.: 0101.21.00).',
         ]);
 
-        return $request->validate([
-            'nome' => ['required', 'string', 'max:255'],
-            'ncm_codigo' => ['required', 'digits:8', Rule::exists('ncms', 'codigo')],
+        $dados['ncm_codigo'] = str_replace('.', '', $dados['ncm_codigo']);
+
+        $request->merge(['ncm_codigo' => $dados['ncm_codigo']]);
+        $request->validate([
+            'ncm_codigo' => [Rule::exists('ncms', 'codigo')],
         ], [
             'ncm_codigo.exists' => 'NCM não encontrado na tabela da Receita Federal.',
-            'ncm_codigo.digits' => 'O NCM deve ter 8 dígitos.',
         ]);
+
+        return $dados;
     }
 }
