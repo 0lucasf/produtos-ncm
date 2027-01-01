@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Produto;
 use App\Models\User;
+use App\Support\BuscaSemAcento;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,7 +26,11 @@ class DatabaseSeeder extends Seeder
         $ncms = json_decode(file_get_contents(database_path('seeders/ncms.json')), true);
 
         foreach (array_chunk($ncms, 500) as $lote) {
-            DB::table('ncms')->insertOrIgnore($lote);
+            DB::table('ncms')->insertOrIgnore(array_map(fn ($ncm) => [
+                'codigo' => $ncm['codigo'],
+                'descricao' => $ncm['descricao'],
+                'descricao_busca' => BuscaSemAcento::normalizar($ncm['descricao']),
+            ], $lote));
         }
 
         $this->command->info('NCMs importados: '.DB::table('ncms')->count());

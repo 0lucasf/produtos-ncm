@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Ncm;
 use App\Models\Produto;
+use App\Support\BuscaSemAcento;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -16,8 +17,15 @@ class ProdutoController extends Controller
         $busca = is_string($busca) ? $busca : null;
 
         $produtos = Produto::with('ncm')
-            ->when($busca, fn ($q, $b) => $q->where('nome', 'like', "%{$b}%")
-                ->orWhere('ncm_codigo', 'like', "%{$b}%"))
+            ->when($busca, function ($q, $b) {
+                // Sem acento/caixa ("cafe" acha "Café") e %/_ como texto
+                // comum, não curinga. No código, ponto digitado sai:
+                // "0901.21" encontra o NCM 09012100.
+                [$sqlNome, $termo] = BuscaSemAcento::contem('nome_busca', $b);
+                $digitos = preg_replace('/\D/', '', $b);
+                $q->where(fn ($q) => $q->whereRaw($sqlNome, [$termo])
+                    ->when($digitos !== '', fn ($q) => $q->orWhereRaw('INSTR(ncm_codigo, ?) > 0', [$digitos])));
+            })
             ->orderBy('nome')
             ->paginate(20)
             ->withQueryString();
@@ -71,11 +79,16 @@ class ProdutoController extends Controller
             return response()->json([]);
         }
 
+        // Só dígitos/pontos = busca por código (prefixo). Com letras, é
+        // busca na descrição, sem acento/caixa e sem curinga: "cafe"
+        // encontra "Café" e "%%" não devolve a tabela inteira.
+        $soCodigo = preg_match('/^[\d.\s]+$/', $termo) === 1;
         $digitos = preg_replace('/\D/', '', $termo);
+        [$sqlDescricao, $termoBusca] = BuscaSemAcento::contem('descricao_busca', $termo);
 
         $sugestoes = Ncm::query()
-            ->when($digitos !== '', fn ($q) => $q->where('codigo', 'like', "{$digitos}%"))
-            ->when($digitos === '', fn ($q) => $q->where('descricao', 'like', "%{$termo}%"))
+            ->when($soCodigo && $digitos !== '', fn ($q) => $q->where('codigo', 'like', "{$digitos}%"))
+            ->when(! $soCodigo, fn ($q) => $q->whereRaw($sqlDescricao, [$termoBusca]))
             ->orderBy('codigo')
             ->limit(15)
             ->get(['codigo', 'descricao']);

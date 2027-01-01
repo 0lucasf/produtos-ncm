@@ -244,4 +244,27 @@ class ProdutosNcmTest extends TestCase
             ->assertSee('Cavalo reprodutor')
             ->assertDontSee('Carne bovina');
     }
+
+    public function test_busca_e_sugestao_sem_acento_e_sem_curinga(): void
+    {
+        Ncm::create(['codigo' => '09012100', 'descricao' => 'Café torrado, não descafeinado']);
+        Produto::create(['nome' => 'Café torrado 500g', 'ncm_codigo' => '09012100']);
+        Produto::create(['nome' => 'Carne bovina', 'ncm_codigo' => '02011000']);
+
+        // Painel: "cafe" sem acento encontra "Café"; "%" não lista tudo.
+        $this->actingAs($this->usuario)
+            ->get(route('produtos.index', ['busca' => 'cafe']))
+            ->assertOk()->assertSee('Café torrado 500g')->assertDontSee('Carne bovina');
+        $this->actingAs($this->usuario)
+            ->get(route('produtos.index', ['busca' => '%']))
+            ->assertOk()->assertDontSee('Café torrado 500g');
+
+        // Sugestão: descrição sem acento; "%%" não devolve a tabela.
+        $this->actingAs($this->usuario)
+            ->getJson(route('ncm.buscar', ['q' => 'cafe torrado']))
+            ->assertOk()->assertJsonFragment(['codigo' => '09012100']);
+        $this->actingAs($this->usuario)
+            ->getJson(route('ncm.buscar', ['q' => '%%']))
+            ->assertOk()->assertExactJson([]);
+    }
 }

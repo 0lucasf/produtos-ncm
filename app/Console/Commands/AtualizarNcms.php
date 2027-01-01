@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\BuscaSemAcento;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -125,13 +126,17 @@ class AtualizarNcms extends Command
                         collect($lote)->map(fn ($descricao, $codigo) => [
                             'codigo' => $codigo,
                             'descricao' => $descricao,
+                            'descricao_busca' => BuscaSemAcento::normalizar($descricao),
                         ])->values()->all()
                     );
                 }
 
                 foreach ($atualizar as $codigo => $descricao) {
                     DB::table('ncms')->where('codigo', $codigo)
-                        ->update(['descricao' => $descricao]);
+                        ->update([
+                            'descricao' => $descricao,
+                            'descricao_busca' => BuscaSemAcento::normalizar($descricao),
+                        ]);
                 }
 
                 foreach (array_chunk(array_keys($remover), 500) as $lote) {

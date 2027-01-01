@@ -159,11 +159,12 @@ para atualizar só os NCMs depois, use `ncm:atualizar` (acima).
 php artisan test
 ```
 
-24 testes (Feature) cobrem: visitante redirecionado ao login, login
+25 testes (Feature) cobrem: visitante redirecionado ao login, login
 certo/errado, cadastro com NCM pontuado e sem pontuação, recusa de NCM
 inexistente, curto, com letras e em formatos malformados, entrada
 malformada sem erro 500 (cadastro, edição e busca), edição e exclusão,
-sugestão por código e por descrição, busca no painel e o comando
+sugestão por código e por descrição, busca no painel (sem acento e
+sem curinga: `cafe` encontra `Café`, `%` não lista tudo) e o comando
 `ncm:atualizar` (preservação de produtos/usuários/relacionamentos, JSON
 oficial bruto, `--dry-run`, arquivo inválido sem alterar nada, arquivo
 inexistente e idempotência).
